@@ -5,6 +5,21 @@ local TS = game:GetService("TweenService")
 local RS = game:GetService("RunService")
 local LP, PG = Players.LocalPlayer, Players.LocalPlayer:WaitForChild("PlayerGui")
 
+-- ============================================================
+-- ANTI-DUPLICAÇÃO
+-- ============================================================
+if _G.__LemosHubActive then
+    -- já existe uma instância rodando; encerra a antiga e segue
+    pcall(function() _G.__LemosHubActive = false end)
+end
+_G.__LemosHubActive = true
+
+for _, old in ipairs(PG:GetChildren()) do
+    if old.Name == "LemosHub" or old.Name == "LemosHubSplash" or old.Name == "LemosHubFAB" or old.Name == "LemosHubToast" then
+        pcall(function() old:Destroy() end)
+    end
+end
+
 local W, H, SB, HD, ANIM = 590, 390, 140, 48, 0.28
 local KEY = Enum.KeyCode.K
 local SPLASH_TIME = 8
@@ -23,10 +38,9 @@ local S = {
     ESP=false, TC=false, FLY=false, INV=false,
     Spd=5, WSpd=1, WSpdOn=true,
     Drag=false, DIn=nil, DSp=nil, DOff=nil,
-    -- Atalhos configuráveis
     HotFly=false, HotESP=false, HotInv=false, HotSpd=false,
     KeyFly=Enum.KeyCode.F, KeyESP=Enum.KeyCode.Q, KeyInv=Enum.KeyCode.I, KeySpd=Enum.KeyCode.V,
-    CaptureSlot=nil, -- "open" | "fly" | "esp" | "inv" | "spd"
+    CaptureSlot=nil,
 }
 
 local function mk(c,p,ch) local i=Instance.new(c); for k,v in pairs(p or {}) do i[k]=v end; for _,x in ipairs(ch or {}) do x.Parent=i end; return i end
@@ -321,25 +335,21 @@ do
     local c3=card(p,"Atalhos das Ferramentas",3)
     par(c3,"Escolha quais atalhos ficam ativos e configure a tecla de cada ferramenta.",2)
 
-    -- Fly
     tgl(c3,"Ativar atalho do Fly",S.HotFly,3,function(v) S.HotFly=v; LP:SetAttribute("LemosHotFly", v) end)
     local fkl,fkb = brow(c3,"Fly: "..S.KeyFly.Name,"Configurar",4,function(b,l) S.Capture=true; S.CaptureSlot="fly"; b.Text="Aguardando tecla..." end)
-    Tabs.Set.KFL, Tabs.Set.KFB = fkl, fkb
+    Tabs.Set.KFL,Tabs.Set.KFB=fkl,fkb
 
-    -- ESP
     tgl(c3,"Ativar atalho do ESP",S.HotESP,5,function(v) S.HotESP=v; LP:SetAttribute("LemosHotESP", v) end)
     local ekl,ekb = brow(c3,"ESP: "..S.KeyESP.Name,"Configurar",6,function(b,l) S.Capture=true; S.CaptureSlot="esp"; b.Text="Aguardando tecla..." end)
-    Tabs.Set.KEL, Tabs.Set.KEB = ekl, ekb
+    Tabs.Set.KEL,Tabs.Set.KEB=ekl,ekb
 
-    -- Invisibilidade
     tgl(c3,"Ativar atalho da Invisibilidade",S.HotInv,7,function(v) S.HotInv=v; LP:SetAttribute("LemosHotInv", v) end)
     local ikl,ikb = brow(c3,"Invisibilidade: "..S.KeyInv.Name,"Configurar",8,function(b,l) S.Capture=true; S.CaptureSlot="inv"; b.Text="Aguardando tecla..." end)
-    Tabs.Set.KIL, Tabs.Set.KIB = ikl, ikb
+    Tabs.Set.KIL,Tabs.Set.KIB=ikl,ikb
 
-    -- Velocidade
     tgl(c3,"Ativar atalho da Velocidade",S.HotSpd,9,function(v) S.HotSpd=v; LP:SetAttribute("LemosHotSpd", v) end)
     local skl,skb = brow(c3,"Velocidade: "..S.KeySpd.Name,"Configurar",10,function(b,l) S.Capture=true; S.CaptureSlot="spd"; b.Text="Aguardando tecla..." end)
-    Tabs.Set.KSL, Tabs.Set.KSB = skl, skb
+    Tabs.Set.KSL,Tabs.Set.KSB=skl,skb
 
     local c4=card(p,"Servidores",4); par(c4,"Área reservada para integrações oficiais futuras.",2)
     local c5=card(p,"AFK",5); par(c5,"Área informativa reservada.",2)
@@ -451,8 +461,8 @@ UIS.InputEnded:Connect(function(i)
     end
 end)
 
--- ABRIR / FECHAR
-function openHub()
+-- ABRIR / FECHAR (local functions)
+local function openHub()
     if S.Open or S.Anim then return end
     S.Anim=true; Main.Visible=true; Fab.Visible=false
     Main.Position=UDim2.new(0,winPos.X,0,winPos.Y+H/2)
@@ -461,7 +471,7 @@ function openHub()
     task.delay(ANIM,function() S.Open=true; S.Anim=false end)
 end
 
-function closeHub()
+local function closeHub()
     if not S.Open or S.Anim then return end
     S.Anim=true
     winPos=Vector2.new(Main.Position.X.Offset,Main.Position.Y.Offset)
