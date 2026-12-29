@@ -6,18 +6,34 @@ local RS = game:GetService("RunService")
 local LP, PG = Players.LocalPlayer, Players.LocalPlayer:WaitForChild("PlayerGui")
 
 -- ============================================================
--- ANTI-DUPLICAÇÃO
+-- ANTI-DUPLICAÇÃO REAL
+-- Se já existe uma instância rodando, NÃO faz nada.
+-- Caso contrário, limpa tudo da execução anterior e marca ativo.
 -- ============================================================
-if _G.__LemosHubActive then
-    -- já existe uma instância rodando; encerra a antiga e segue
-    pcall(function() _G.__LemosHubActive = false end)
+if _G.__LemosHubActive == true then
+    return
 end
 _G.__LemosHubActive = true
 
+-- Encerra conexões antigas, se existirem
+if _G.__LemosHubConnections then
+    for _, c in ipairs(_G.__LemosHubConnections) do
+        pcall(function() c:Disconnect() end)
+    end
+end
+_G.__LemosHubConnections = {}
+
+-- Limpa GUIs antigas
 for _, old in ipairs(PG:GetChildren()) do
     if old.Name == "LemosHub" or old.Name == "LemosHubSplash" or old.Name == "LemosHubFAB" or old.Name == "LemosHubToast" then
         pcall(function() old:Destroy() end)
     end
+end
+
+-- Helper para registrar conexões e permitir limpeza global
+local function track(conn)
+    table.insert(_G.__LemosHubConnections, conn)
+    return conn
 end
 
 local W, H, SB, HD, ANIM = 590, 390, 140, 48, 0.28
@@ -124,7 +140,7 @@ local function spawnParticle()
 end
 for i=1,10 do spawnParticle() end
 
-RS.RenderStepped:Connect(function()
+track(RS.RenderStepped:Connect(function()
     if not SplashGui or not SplashGui.Parent then return end
     local now = tick()
     for i=#particles,1,-1 do
@@ -136,7 +152,7 @@ RS.RenderStepped:Connect(function()
             pt.obj.Rotation=pt.rot+math.sin(now*3+i)*8
         end
     end
-end)
+end))
 
 -- Hub principal
 local Gui = mk("ScreenGui",{Name="LemosHub",ResetOnSpawn=false,ZIndexBehavior=Enum.ZIndexBehavior.Sibling,IgnoreGuiInset=true,DisplayOrder=999,Parent=PG})
@@ -225,7 +241,7 @@ local function startFly()
     fly={hrp=hrp,hum=hum,att=a,lv=mk("LinearVelocity",{Attachment0=a,MaxForce=math.huge,VectorVelocity=Vector3.zero,Parent=hrp}),ao=mk("AlignOrientation",{Attachment0=a,Mode=Enum.OrientationAlignmentMode.OneAttachment,MaxTorque=math.huge,CFrame=hrp.CFrame,Parent=hrp})}
 end
 local function stopFly() if not fly then return end; for _,k in ipairs({"lv","ao","att"}) do if fly[k] then fly[k]:Destroy() end end; if fly.hum then fly.hum.PlatformStand=false end; fly=nil end
-RS.RenderStepped:Connect(function()
+track(RS.RenderStepped:Connect(function()
     if not S.FLY or not fly then return end
     local cam=workspace.CurrentCamera; if not cam then return end
     local mv=Vector3.zero
@@ -237,7 +253,7 @@ RS.RenderStepped:Connect(function()
     if UIS:IsKeyDown(Enum.KeyCode.LeftControl) then mv-=Vector3.yAxis end
     if mv.Magnitude>0 then mv=mv.Unit*(S.Spd*16) end
     fly.lv.VectorVelocity=mv; fly.ao.CFrame=CFrame.new(fly.hrp.Position,fly.hrp.Position+cam.CFrame.LookVector)
-end)
+end))
 
 -- ESP
 local hl={}
@@ -261,7 +277,7 @@ local function espR()
         if espShould(pl) then if not hl[pl] then espU(pl) end elseif hl[pl] then espC(pl) end
     end
 end
-task.spawn(function() while true do task.wait(.5); if S.ESP then espR() end end end)
+task.spawn(function() while _G.__LemosHubActive do task.wait(.5); if S.ESP then espR() end end end)
 
 -- INVISIBILIDADE
 local function applyInvisibility()
@@ -274,7 +290,7 @@ local function applyInvisibility()
         end
     end
 end
-task.spawn(function() while true do task.wait(0.2); if S.INV then applyInvisibility() end end end)
+task.spawn(function() while _G.__LemosHubActive do task.wait(0.2); if S.INV then applyInvisibility() end end end)
 
 -- VELOCIDADE
 local function applyWalkSpeed()
@@ -430,13 +446,13 @@ local function fabClamp(x,y)
     return math.clamp(x,0,v.X-FAB_SIZE), math.clamp(y,0,v.Y-FAB_SIZE)
 end
 
-RS.RenderStepped:Connect(function(dt)
+track(RS.RenderStepped:Connect(function(dt)
     if not Fab.Visible then return end
     if not fabDragging then
         fabCurrentPos=fabCurrentPos:Lerp(fabTargetPos,math.clamp(dt*14,0,1))
         Fab.Position=UDim2.new(0,fabCurrentPos.X,0,fabCurrentPos.Y)
     end
-end)
+end))
 
 Fab.InputBegan:Connect(function(i)
     if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then
@@ -455,13 +471,13 @@ Fab.InputChanged:Connect(function(i)
         Fab.Position=UDim2.new(0,nx,0,ny)
     end
 end)
-UIS.InputEnded:Connect(function(i)
+track(UIS.InputEnded:Connect(function(i)
     if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then
         if fabDragging then fabDragging=false; if not fabMoved then openHub() end end
     end
-end)
+end))
 
--- ABRIR / FECHAR (local functions)
+-- ABRIR / FECHAR (locais)
 local function openHub()
     if S.Open or S.Anim then return end
     S.Anim=true; Main.Visible=true; Fab.Visible=false
@@ -503,11 +519,11 @@ end
 local function endDrag() S.Drag=false; S.DIn=nil end
 Header.InputBegan:Connect(function(i) if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then beginDrag(i) end end)
 Header.InputChanged:Connect(updateDrag)
-UIS.InputChanged:Connect(updateDrag)
-UIS.InputEnded:Connect(function(i) if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then endDrag() end end)
+track(UIS.InputChanged:Connect(updateDrag))
+track(UIS.InputEnded:Connect(function(i) if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then endDrag() end end))
 
 -- TECLAS
-UIS.InputBegan:Connect(function(i,gp)
+track(UIS.InputBegan:Connect(function(i,gp)
     if S.Capture then
         if i.UserInputType==Enum.UserInputType.Keyboard then
             local slot = S.CaptureSlot
@@ -564,22 +580,22 @@ UIS.InputBegan:Connect(function(i,gp)
     if i.KeyCode==S.Key then
         if S.Open then closeHub() else openHub() end
     end
-end)
+end))
 
 -- INIT
 theme(TN); Cur="Home"; Tabs.Home.Page.Visible=true; Tabs.Home.Button.BackgroundColor3=T.Ac; Tabs.Home.Button.TextColor3=Color3.new(1,1,1)
 Main.Visible=false; S.Open=false; Fab.Visible=false
-LP.CharacterAdded:Connect(function()
+track(LP.CharacterAdded:Connect(function()
     stopFly(); if S.FLY then task.wait(.5); startFly() end
     applyWalkSpeed()
     if S.INV then task.wait(.1); applyInvisibility() end
-end)
+end))
 applyWalkSpeed()
 if S.INV then task.wait(.1); applyInvisibility() end
 
 -- SPLASH 8s
 local startT=tick(); local finished=false
-RS.RenderStepped:Connect(function()
+track(RS.RenderStepped:Connect(function()
     if finished then return end
     local t=(tick()-startT)/SPLASH_TIME; if t>1 then t=1 end
     BarFill.Size=UDim2.new(t,0,1,0); BarPct.Text=math.floor(t*100).."%"
@@ -594,6 +610,6 @@ RS.RenderStepped:Connect(function()
         end
         task.wait(0.55); SplashGui:Destroy(); openHub()
     end
-end)
+end))
 
 print("[LEMO'S HUB] v1.0 carregada")
